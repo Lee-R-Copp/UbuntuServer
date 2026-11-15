@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+#
+# curl -fsSL https://raw.githubusercontent.com/Lee-R-Copp/UbuntuServer/main/bootstrap.sh | bash
+#
 set -euo pipefail
 
 BOOTSTRAP_USER="root"

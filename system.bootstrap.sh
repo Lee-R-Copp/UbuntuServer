@@ -16,106 +16,6 @@ apt_update_once() {
   fi
 }
 
-configure_bash_environment() {
-  write_file_if_changed /etc/profile.d/99-bootstrap-shell.sh <<'EOF'
-export EDITOR=nano
-export VISUAL=nano
-export PAGER=less
-
-alias ll='ls -alF'
-alias la='ls -A'
-alias l='ls -CF'
-alias cls='clear'
-EOF
-
-  ensure_line '[[ -f /etc/bash_completion ]] && . /etc/bash_completion' "${BOOTSTRAP_HOME}/.bashrc"
-  ensure_line 'export EDITOR=nano' "${BOOTSTRAP_HOME}/.bashrc"
-  ensure_line 'export VISUAL=nano' "${BOOTSTRAP_HOME}/.bashrc"
-}
-
-configure_nanorc() {
-  write_file_if_changed /etc/nanorc <<'EOF'
-unset linenumbers # disabled: interferes with copy/paste
-unset mouse # disabled: interferes with Putty copy/paste
-set autoindent
-set tabsize 2
-set tabstospaces
-set softwrap
-set historylog
-set positionlog
-set indicator
-set minibar
-set scrollercolor brightblue
-set titlecolor brightwhite,blue
-set selectedcolor black,yellow
-set numbercolor cyan
-set keycolor cyan
-set functioncolor green
-EOF
-}
-
-configure_ssh() {
-  local auth_keys="/root/.ssh/authorized_keys"
-
-  if [[ ! -s "$auth_keys" ]]; then
-    warn "Root authorized_keys is empty; skipping SSH hardening until a key is installed."
-    return 0
-  fi
-
-  if ! prompt_yes_no "Apply SSH hardening now for root login by key only?" "N"; then
-    log "Skipping SSH hardening by user choice"
-    return 0
-  fi
-
-  ensure_dir /etc/ssh/sshd_config.d
-
-  cat >/etc/ssh/sshd_config.d/99-bootstrap.conf <<'EOF'
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-ChallengeResponseAuthentication no
-PermitRootLogin prohibit-password
-PubkeyAuthentication yes
-X11Forwarding no
-ClientAliveInterval 300
-ClientAliveCountMax 2
-EOF
-
-  if sshd -t; then
-    log "Reloading SSH service"
-    systemctl reload ssh || systemctl restart ssh
-  else
-    die "sshd configuration test failed."
-  fi
-}
-
-configure_ssh_key_scaffold() {
-  local ssh_dir="/root/.ssh"
-  local auth_keys="${ssh_dir}/authorized_keys"
-
-  [[ -d "/root" ]] || die "Bootstrap user home not found."
-
-  install -d -m 700 "${ssh_dir}"
-
-  if [[ ! -f "${auth_keys}" ]]; then
-    install -m 600 /dev/null "${auth_keys}"
-  else
-    chmod 600 "${auth_keys}"
-  fi
-
-  if [[ ! -f "${ssh_dir}/id_ed25519" ]]; then
-    log "Generating root Ed25519 SSH key"
-    ssh-keygen -t ed25519 -f "${ssh_dir}/id_ed25519" -N ""
-  else
-    log "Root Ed25519 SSH key already exists"
-  fi
-
-  grep -Fqx "$(cat "${ssh_dir}/id_ed25519.pub")" "${auth_keys}" || \
-    cat "${ssh_dir}/id_ed25519.pub" >> "${auth_keys}"
-
-  chmod 700 "${ssh_dir}"
-  chmod 600 "${ssh_dir}/id_ed25519" "${auth_keys}"
-  chmod 644 "${ssh_dir}/id_ed25519.pub"
-}
 
 configure_time_sync() {
   local timeout="${1:-90}"
@@ -145,30 +45,6 @@ configure_timezone() {
     timedatectl set-timezone "${timezone}"
   else
     warn "Timezone ${timezone} not found. Leaving current timezone unchanged."
-  fi
-}
-
-configure_user_shell() {
-  local profile="${BOOTSTRAP_HOME}/.profile"
-  local bashrc="${BOOTSTRAP_HOME}/.bashrc"
-  local marker="# bootstrap-shell-config"
-
-  ensure_file "$profile"
-  ensure_file "$bashrc"
-
-  ensure_line '[[ -f ~/.bashrc ]] && source ~/.bashrc' "$profile"
-
-  if ! grep -Fqx "$marker" "$bashrc"; then
-    cat >> "$bashrc" <<'EOF'
-
-# bootstrap-shell-config
-alias dir='ls -aFhl --color'
-alias edit="/bin/nano -w"
-export EDITOR="/bin/nano"
-PS1="\[\033[1;32m\][\$(date '+%Y-%m-%d_%H:%M:%S')]\[\033[1;35m\][\u@\h:\w]\$\[\033[0m\] "
-fingerprintssh() { ssh-keygen -lf "$1" -E sha256; }
-fingerprintssl() { openssl pkey -pubin -in "$1" -outform DER | openssl dgst -sha256 -c; }
-EOF
   fi
 }
 
@@ -275,24 +151,6 @@ main() {
 
   log "Running configure_time_sync"
   configure_time_sync 90
-
-  log "Running configure_nanorc"
-  configure_nanorc
-
-  log "Running configure_bash_environment"
-  configure_bash_environment
-
-  log "Running create_script_dirs"
-  create_script_dirs
-
-  log "Running configure_user_shell"
-  configure_user_shell
-
-  log "Running configure_ssh_key_scaffold"
-  configure_ssh_key_scaffold
-
-  log "Running configure_ssh"
-  configure_ssh
 
   show_summary
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# curl -fsSL https://raw.githubusercontent.com/Lee-R-Copp/UbuntuServer/main/bootstrap.sh | bash
+# curl -fsSL https://raw.githubusercontent.com/Lee-R-Copp/UbuntuServer/main/user.bootstrap.sh | bash
 #
 # User-level bootstrap: configures the invoking non-root user only.
 # No package installs, no /etc changes, no services, no time/timezone changes.
